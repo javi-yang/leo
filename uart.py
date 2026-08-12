@@ -57,21 +57,14 @@ def readback():
     while True:
         time.sleep(0.01)
         count = ser.inWaiting()
-        
+
         if count != 0:
-            data = ser.readline()
-            data = data.strip()
-            data = bytes.decode(data, errors="ignore")
-            #data_queue.put(data)
-            print(data)
-            if 'lemans login:' in data:
-                lemans_login()
-            elif 'lemans' in data:
-                lemans = False
-        '''
-        else:
-            break
-        '''
+            data = ser.read(count)
+            if data:
+                hex_data = data.hex()
+                data_queue.put(hex_data)
+                print(hex_data)
+
 def wait_lemans():
     global lemans
     count = 0
@@ -126,10 +119,10 @@ def test_cmd():
     # ser.write("usb_device_mode.sh\r\n".encode())
     ser.write("aout_a2b2.sh\r\n".encode())
 
-def A2B_play():
-    print("A2B PLAY START >>>")
-    # ser.write("aout_a2b_Amp.sh\r\n".encode())
-    ser.write("aout_a2b2.sh T01_MENUETTO.wav\r\n".encode())
+def Set_Mode():
+    print("Setting Mode >>>")
+
+    ser.write(bytes([0x3C,0x03,0x00]))
 
 def A2B2_play():
     print("A2B2 PLAY START >>>")
@@ -497,9 +490,19 @@ current_message_index = -1
 
 def on_enter_click(event=None):
     global last_messages, current_message_index
-    data = entry.get()
-    
-    ser.write(data.encode())
+    data = entry.get().strip()
+    if not data:
+        return
+
+    try:
+        hex_payload = data.replace("0x", "").replace("0X", "")
+        hex_payload = hex_payload.replace(" ", "").replace(",", "").replace("\t", "")
+        if len(hex_payload) % 2 != 0:
+            raise ValueError("hex string length must be even")
+        ser.write(bytes.fromhex(hex_payload))
+    except ValueError:
+        ser.write(data.encode())
+
     if "lemans:" not in data:
         ser.write("\r\n".encode())
     last_messages.append(data)
@@ -585,7 +588,7 @@ def create_gui():
     button2 = tk.Button(tab1, text="Lemans Login", command=lemans_login)
     button2.place(x=10, y=70, width=200, height=50)
 
-    button3 = tk.Button(tab1, text="A2B Play", command=A2B_play)
+    button3 = tk.Button(tab1, text="A2B Play", command=Set_Mode)
     button3.place(x=10, y=130, width=200, height=50)
 
     button4 = tk.Button(tab1, text="A2B STOP", command=STOP_aout)
