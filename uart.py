@@ -11,6 +11,7 @@ import serial
 import struct
 import time
 import os
+import random
 import RPi.GPIO as GPIO
 from datetime import datetime
 from queue import Queue
@@ -46,6 +47,12 @@ filter2_active = False
 filter2_text = ""
 
 interval_time = 0.3
+
+LinCmd = bytes([0x3A, 0x08, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,0x00])
+
+LinRead = bytes([0x3A, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,0x00])
+
+LinTestCmd = bytes([0x3A, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,0x02])
 
 # Create a queue to buffer incoming data
 data_queue = Queue()
@@ -83,7 +90,8 @@ def process_queue():
     while not data_queue.empty():
         data = data_queue.get()
         print(data)
-        #display_message(data)
+        if data.startswith("2b0801") and len(data) >= 24 and data[14:18] != "0000":
+            display_message(data)
         if button_reserve.config('bg')[-1] == 'orange':
             with open('/home/javi/leo_share/log.txt', 'a') as log_file:
                 log_file.write(data + '\n')
@@ -790,4 +798,85 @@ gui_thread.start()
 read_thread = threading.Thread(target=readback)
 #read_thread.daemon = True
 read_thread.start()
+
+
+def periodic_sender():
+    """Send bytes 0x3C 0x30 0x00 every `interval` seconds."""
+    while True:
+        global LinCmd
+        global LinRead
+        global LinTestCmd
+
+        random_bytes = bytes([random.randint(0, 0xFF) for _ in range(8)])
+        lin_cmd_bytes = bytearray(LinCmd)
+        lin_cmd_bytes[3:11] = random_bytes
+        LinCmd = bytes(lin_cmd_bytes)
+
+
+        try:
+            
+            ser.write(LinCmd)
+            ser.write(LinCmd)
+            ser.write(LinCmd)
+            ser.write(LinCmd)
+            ser.write(LinCmd)
+
+            
+        except Exception as e:
+            print("periodic_sender error:", e)
+
+        print("Sent LinCmd:", LinCmd.hex())
+        time.sleep(0.5)
+        try:
+            ser.write(LinRead)
+        except Exception as e:
+            print("periodic_sender error:", e)
+
+        time.sleep(0.5)
+'''
+
+'''
+
+        
+
+
+
+'''
+
+        try:
+            ser.write(LinTestCmd)
+        except Exception as e:
+            print("periodic_sender error:", e)
+
+        print("Sent LinCmd:", LinCmd.hex())
+        time.sleep(0.1)
+
+
+
+
+        try:
+            lin_read_bytes = bytearray(LinRead)
+            lin_read_bytes[2] = (lin_read_bytes[1] + 1) & 0xFF
+            if lin_read_bytes[2] == 0xFF:
+                lin_read_bytes[2] = 0x00
+            LinRead = bytes(lin_read_bytes)
+            ser.write(LinRead)
+            print("Sent LinRead:", LinRead.hex())
+        except Exception as e:
+            print("periodic_sender error:", e)
+
+
+
+''' 
+
+
+        
+        
+        
+
+
+# Start periodic sender thread (sends 0x3C 0x30 0x00 every 10s)
+sender_thread = threading.Thread(target=periodic_sender)
+sender_thread.daemon = True
+sender_thread.start()
 
